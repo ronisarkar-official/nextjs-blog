@@ -33,9 +33,9 @@ async function DB_updateBySlug(slug: string, payload: Record<string, any>) {
 
 export async function GET(
 	request: NextRequest,
-	{ params }: { params: { slug: string } },
+	{ params }: { params: Promise<{ slug: string }> },
 ) {
-	const { slug } = params;
+	const { slug } = await params;
 	try {
 		const item = await DB_findBySlug(slug);
 		if (!item)
@@ -49,9 +49,9 @@ export async function GET(
 
 export async function PUT(
 	request: NextRequest,
-	{ params }: { params: { slug: string } },
+	{ params }: { params: Promise<{ slug: string }> },
 ) {
-	const { slug } = params;
+	const { slug } = await params;
 
 	// If the client sends JSON
 	const contentType = request.headers.get('content-type') ?? '';
