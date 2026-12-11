@@ -27,7 +27,7 @@ export default function robots(): MetadataRoute.Robots {
 			{
 				userAgent: '*',
 				allow: ['/'],
-				disallow: ['/private/'],
+				disallow: ['/private/', '/admin/', '/studio/', '/api/', '/settings/'],
 			},
 		],
 		// declare absolute sitemap(s) that match your production host exactly

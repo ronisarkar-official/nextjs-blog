@@ -16,6 +16,7 @@ import {
 	Plus,
 	ChartNoAxesColumnIncreasing,
 	ChevronDown,
+	ShieldCheck,
 } from 'lucide-react';
 import { ModeToggle } from './DarkmodeButton';
 import {
@@ -202,6 +203,14 @@ export default async function Navbar() {
 												Settings
 											</DropdownMenuItem>
 										</Link>
+										{session?.role === 'admin' && (
+											<Link href="/admin">
+												<DropdownMenuItem>
+													<ShieldCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+													Admin Panel
+												</DropdownMenuItem>
+											</Link>
+										)}
 										<DropdownMenuSeparator />
 										<form
 											action={handleSignOut}

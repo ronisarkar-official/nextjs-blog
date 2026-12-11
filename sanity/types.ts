@@ -126,6 +126,8 @@ export type Author = {
   email?: string;
   image?: string;
   bio?: string;
+  role?: "admin" | "author";
+  banned?: boolean;
 };
 
 export type SanityReleaseMetadata = {

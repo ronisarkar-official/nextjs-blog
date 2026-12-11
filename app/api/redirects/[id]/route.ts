@@ -1,73 +1,85 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireAdminApi } from '@/lib/admin-auth';
 import { writeClient } from '@/sanity/lib/write-client';
 import { client } from '@/sanity/lib/client';
 
-// PUT - Update a redirect
+const PROTECTED_PREFIXES = ['/admin', '/api', '/studio', '/_next'];
+
+// PUT - Update a global redirect (Admin only)
 export async function PUT(
 	request: NextRequest,
 	{ params }: { params: Promise<{ id: string }> },
 ) {
 	try {
-		const session = await auth();
-
-		if (!session?.id) {
-			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-		}
+		const { errorResponse } = await requireAdminApi();
+		if (errorResponse) return errorResponse;
 
 		const { id } = await params;
 		const body = await request.json();
-		const { source, destination, permanent, active } = body;
+		const { source, destination, permanent, active } = body ?? {};
 
-		// Validate required fields
-		if (!source || !destination) {
+		if (!source?.trim() || !destination?.trim()) {
 			return NextResponse.json(
 				{ error: 'Source and destination URLs are required' },
 				{ status: 400 },
 			);
 		}
 
-		// Validate source URL format
-		if (!source.startsWith('/')) {
+		const normalizedSource = source.trim();
+		const normalizedDest = destination.trim();
+
+		if (!normalizedSource.startsWith('/')) {
 			return NextResponse.json(
 				{ error: 'Source URL must start with /' },
 				{ status: 400 },
 			);
 		}
 
-		if (source.includes('://')) {
+		if (normalizedSource.includes('://')) {
 			return NextResponse.json(
 				{ error: 'Source URL should be a path only (no http:// or https://)' },
 				{ status: 400 },
 			);
 		}
 
-		// Verify the redirect belongs to this user
+		if (
+			PROTECTED_PREFIXES.some(
+				(prefix) =>
+					normalizedSource === prefix || normalizedSource.startsWith(`${prefix}/`),
+			)
+		) {
+			return NextResponse.json(
+				{ error: `Cannot create a redirect for protected path ${normalizedSource}` },
+				{ status: 400 },
+			);
+		}
+
+		if (normalizedSource === normalizedDest) {
+			return NextResponse.json(
+				{ error: 'Source and destination URLs cannot be identical' },
+				{ status: 400 },
+			);
+		}
+
 		const redirect = await client
 			.withConfig({ useCdn: false })
-			.fetch(
-				`*[_type == "redirect" && _id == $redirectId && authorId == $authorId][0]`,
-				{
-					redirectId: id,
-					authorId: session.id,
-				},
-			);
+			.fetch(`*[_type == "redirect" && _id == $redirectId][0]{ _id }`, {
+				redirectId: id,
+			});
 
 		if (!redirect) {
 			return NextResponse.json(
-				{ error: 'Redirect not found or unauthorized' },
+				{ error: 'Redirect not found' },
 				{ status: 404 },
 			);
 		}
 
-		// Check if source already exists for another redirect
 		const existingRedirect = await client
 			.withConfig({ useCdn: false })
 			.fetch(
-				`*[_type == "redirect" && source == $source && authorId == $authorId && _id != $redirectId][0]`,
+				`*[_type == "redirect" && source == $source && _id != $redirectId][0]`,
 				{
-					source: source.trim(),
-					authorId: session.id,
+					source: normalizedSource,
 					redirectId: id,
 				},
 			);
@@ -79,12 +91,11 @@ export async function PUT(
 			);
 		}
 
-		// Update the redirect
 		const updatedRedirect = await writeClient
 			.patch(id)
 			.set({
-				source: source.trim(),
-				destination: destination.trim(),
+				source: normalizedSource,
+				destination: normalizedDest,
 				permanent: permanent !== false,
 				active: active !== false,
 			})

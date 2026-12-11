@@ -8,6 +8,7 @@ import ClientAccessDenied from '@/components/ClientAccessDenied';
 import { client } from '@/sanity/lib/client';
 import { STARTUP_BY_SLUG_QUERY } from '@/sanity/lib/queries';
 import { auth } from '@/auth';
+import { getAdminSession } from '@/lib/admin-auth';
 
 type Props = { params: Promise<{ slug?: string | string[] }> };
 
@@ -60,9 +61,10 @@ export default async function Page({ params }: Props) {
 
 	const authorId = extractAuthorId(data);
 	const userId = extractUserId(session);
+	const { isAdmin } = await getAdminSession();
 
-	// If not able to conclusively prove user is author, render client gate that will show a toast and redirect
-	if (!authorId || !userId || String(authorId) !== String(userId)) {
+	// If not able to conclusively prove user is author or admin, render client gate that will show a toast and redirect
+	if (!isAdmin && (!authorId || !userId || String(authorId) !== String(userId))) {
 		return (
 			<ClientAccessDenied
 				slug={slug}

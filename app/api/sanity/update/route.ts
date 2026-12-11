@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
+import { getAdminSession } from '@/lib/admin-auth';
 import { writeClient } from '@/sanity/lib/write-client';
 import { client as readClient } from '@/sanity/lib/client';
 
@@ -140,7 +141,8 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		if (targetDoc.authorId !== session.id) {
+		const { isAdmin } = await getAdminSession();
+		if (targetDoc.authorId !== session.id && !isAdmin) {
 			return NextResponse.json(
 				{ success: false, message: 'Forbidden' },
 				{ status: 403 },

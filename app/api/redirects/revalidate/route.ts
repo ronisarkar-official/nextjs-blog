@@ -1,18 +1,14 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { auth } from '@/auth';
+import { requireAdminApi } from '@/lib/admin-auth';
 
 /**
- * Force revalidation of redirects
- * This endpoint can be called after creating/updating/deleting redirects
- * to ensure the middleware picks up the changes immediately
+ * Force revalidation of redirects (Admin only)
  */
 export async function POST() {
 	try {
-		const session = await auth();
-		if (!session?.id) {
-			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-		}
+		const { errorResponse } = await requireAdminApi();
+		if (errorResponse) return errorResponse;
 
 		revalidateTag('redirects', 'max');
 		revalidatePath('/', 'layout');

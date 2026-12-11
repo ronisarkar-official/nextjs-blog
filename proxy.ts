@@ -32,10 +32,11 @@ async function getRedirects(): Promise<
 export async function proxy(request: NextRequest) {
 	const { pathname } = request.nextUrl;
 
-	// Skip middleware for static files, API routes, and Next.js internals
+	// Skip middleware for static files, API routes, admin, studio, and Next.js internals
 	if (
 		pathname.startsWith('/_next') ||
 		pathname.startsWith('/api') ||
+		pathname.startsWith('/admin') ||
 		pathname.startsWith('/static') ||
 		pathname.startsWith('/studio') ||
 		pathname.includes('.') // Skip files with extensions (images, fonts, etc.)
@@ -44,16 +45,31 @@ export async function proxy(request: NextRequest) {
 	}
 
 	try {
+		// Normalize trailing slash (except root '/')
+		const normalizedPath =
+			pathname.length > 1 && pathname.endsWith('/')
+				? pathname.slice(0, -1)
+				: pathname;
+
 		// Get active redirects
 		const redirects = await getRedirects();
 
 		// Find matching redirect
-		const matchingRedirect = redirects?.find(
-			(redirect) => redirect.source === pathname,
-		);
+		const matchingRedirect = redirects?.find((redirect) => {
+			const normalizedSource =
+				redirect.source.length > 1 && redirect.source.endsWith('/')
+					? redirect.source.slice(0, -1)
+					: redirect.source;
+			return normalizedSource === normalizedPath;
+		});
 
 		if (matchingRedirect) {
 			const { destination, permanent } = matchingRedirect;
+
+			// Prevent self-redirect loops
+			if (destination === pathname || destination === normalizedPath) {
+				return NextResponse.next();
+			}
 
 			// Check if destination is an external URL
 			if (destination.startsWith('http://') || destination.startsWith('https://')) {
@@ -62,7 +78,7 @@ export async function proxy(request: NextRequest) {
 
 			// Internal redirect
 			const url = request.nextUrl.clone();
-			url.pathname = destination;
+			url.pathname = destination.startsWith('/') ? destination : `/${destination}`;
 
 			return NextResponse.redirect(url, permanent ? 301 : 302);
 		}
@@ -84,6 +100,6 @@ export const config = {
 		 * - favicon.ico (favicon file)
 		 * - public folder files
 		 */
-		'/((?!api|_next/static|_next/image|favicon.ico|.*\\..*|studio).*)',
+		'/((?!api|_next/static|_next/image|favicon.ico|.*\\..*|studio|admin).*)',
 	],
 };

@@ -31,6 +31,25 @@ export const author = defineType({
 			name: 'bio',
 			type: 'text',
 		}),
+		defineField({
+			name: 'role',
+			title: 'Role',
+			type: 'string',
+			options: {
+				list: [
+					{ title: 'Admin', value: 'admin' },
+					{ title: 'Author', value: 'author' },
+				],
+				layout: 'radio',
+			},
+			initialValue: 'author',
+		}),
+		defineField({
+			name: 'banned',
+			title: 'Banned',
+			type: 'boolean',
+			initialValue: false,
+		}),
     ],
     preview: {
         select: {

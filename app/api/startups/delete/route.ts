@@ -3,6 +3,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
+import { getAdminSession } from '@/lib/admin-auth';
 import { client as readClient } from '@/sanity/lib/client'; // read-only client
 import { writeClient } from '@/sanity/lib/write-client'; // server-side write client
 
@@ -37,7 +38,8 @@ export async function DELETE(req: Request) {
 			);
 		}
 
-		if (doc.authorId !== session.id) {
+		const { isAdmin } = await getAdminSession();
+		if (doc.authorId !== session.id && !isAdmin) {
 			return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 		}
 

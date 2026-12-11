@@ -1,18 +1,23 @@
 // app/api/sitemap/revalidate/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/auth';
+import { getAdminSession } from '@/lib/admin-auth';
 
 export async function POST(request: NextRequest) {
 	try {
-		const session = await auth();
 		const authHeader = request.headers.get('authorization');
 		const expectedToken = process.env.SITEMAP_REVALIDATE_TOKEN;
 		const hasValidToken =
 			Boolean(expectedToken) && authHeader === `Bearer ${expectedToken}`;
 
-		if (!session?.id && !hasValidToken) {
-			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+		if (!hasValidToken) {
+			const { session, isAdmin } = await getAdminSession();
+			if (!session?.id) {
+				return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+			}
+			if (!isAdmin) {
+				return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+			}
 		}
 
 		// Revalidate the sitemap

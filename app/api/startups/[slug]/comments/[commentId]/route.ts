@@ -1,6 +1,7 @@
 // app/api/startups/[slug]/comments/[commentId]/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
+import { getAdminSession } from '@/lib/admin-auth';
 import { writeClient } from '@/sanity/lib/write-client';
 import { client } from '@/sanity/lib/client';
 
@@ -31,10 +32,11 @@ export async function DELETE(
 			return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
 		}
 
-		// Allow deletion if the requester is the comment owner OR the startup author
+		// Allow deletion if the requester is the comment owner, startup author, or an admin
 		const isCommentOwner = comment.user?._id === session.id;
 		const isStartupAuthor = comment.startup?.author?._id === session.id;
-		if (!isCommentOwner && !isStartupAuthor) {
+		const { isAdmin } = await getAdminSession();
+		if (!isCommentOwner && !isStartupAuthor && !isAdmin) {
 			return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 		}
 

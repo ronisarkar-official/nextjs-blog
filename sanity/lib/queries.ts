@@ -152,15 +152,15 @@ export const STARTUP_VIEWS_QUERY = defineQuery(
 );
 
 export const AUTHOR_BY_GITHUB_ID_QUERY = defineQuery(
-	`*[_type == "author" && id == $id][0]{ _id, id, name, username, email, image, bio }`,
+	`*[_type == "author" && id == $id][0]{ _id, id, name, username, email, image, bio, role, banned }`,
 );
 
 export const AUTHOR_BY_ID_QUERY = defineQuery(
-	`*[_type == "author" && _id == $id][0]{ _id, id, name, username, email, image, bio }`,
+	`*[_type == "author" && _id == $id][0]{ _id, id, name, username, email, image, bio, role, banned }`,
 );
 
 export const AUTHOR_BY_EMAIL_QUERY = defineQuery(
-	`*[_type == "author" && email == $email][0]{ _id, id, name, username, email, image, bio }`,
+	`*[_type == "author" && email == $email][0]{ _id, id, name, username, email, image, bio, role, banned }`,
 );
 
 export const STARTUP_ID_BY_SLUG = defineQuery(
@@ -236,3 +236,82 @@ export const COMMENT_COUNT_BY_STARTUP_QUERY = defineQuery(
 );
 
 // Notifications removed
+
+// Admin Dashboard Queries
+export const ADMIN_OVERVIEW_STATS_QUERY = defineQuery(`{
+  "totalPosts": count(*[_type == "startup"]),
+  "totalViews": math::sum(*[_type == "startup"].views),
+  "totalAuthors": count(*[_type == "author"]),
+  "totalComments": count(*[_type == "comment"]),
+  "totalSubscribers": count(*[_type == "subscriber" && status != "unsubscribed"]),
+  "activeRedirects": count(*[_type == "redirect" && active == true]),
+  "recentPosts": *[_type == "startup"] | order(_createdAt desc)[0..4] {
+    _id,
+    title,
+    "slug": slug.current,
+    category,
+    views,
+    _createdAt,
+    author->{ _id, name, image }
+  },
+  "recentComments": *[_type == "comment"] | order(createdAt desc)[0..4] {
+    _id,
+    content,
+    createdAt,
+    guestName,
+    user->{ _id, name, image },
+    startup->{ _id, title, "slug": slug.current }
+  }
+}`);
+
+export const ADMIN_STARTUPS_QUERY = defineQuery(
+	`*[_type == "startup"] | order(_createdAt desc) {
+    _id,
+    title,
+    "slug": slug.current,
+    category,
+    views,
+    description,
+    image,
+    _createdAt,
+    _updatedAt,
+    author->{ _id, name, username, image },
+    "commentCount": count(*[_type == "comment" && startup._ref == ^._id])
+  }`,
+);
+
+export const ADMIN_AUTHORS_QUERY = defineQuery(
+	`*[_type == "author"] | order(_createdAt desc) {
+    _id,
+    id,
+    name,
+    username,
+    email,
+    image,
+    role,
+    banned,
+    _createdAt,
+    "postCount": count(*[_type == "startup" && author._ref == ^._id])
+  }`,
+);
+
+export const ADMIN_COMMENTS_QUERY = defineQuery(
+	`*[_type == "comment"] | order(createdAt desc) {
+    _id,
+    content,
+    createdAt,
+    isApproved,
+    guestName,
+    user->{ _id, name, username, image },
+    startup->{ _id, title, "slug": slug.current }
+  }`,
+);
+
+export const ADMIN_SUBSCRIBERS_QUERY = defineQuery(
+	`*[_type == "subscriber"] | order(_createdAt desc) {
+    _id,
+    email,
+    status,
+    _createdAt
+  }`,
+);

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { User, ArrowRightLeft, Shield, Bell, Palette, Menu, X } from 'lucide-react';
+import { User, Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface SettingsSidebarProps {
@@ -11,39 +11,18 @@ interface SettingsSidebarProps {
 	setIsMobileMenuOpen: (open: boolean) => void;
 }
 
-const navigationItems = [
+const navigationItems: Array<{
+	id: string;
+	label: string;
+	icon: typeof User;
+	description: string;
+	badge?: string;
+}> = [
 	{
 		id: 'profile',
 		label: 'Profile',
 		icon: User,
 		description: 'Manage your account information',
-	},
-	{
-		id: 'redirects',
-		label: 'URL Redirects',
-		icon: ArrowRightLeft,
-		description: 'Manage URL redirects',
-	},
-	{
-		id: 'security',
-		label: 'Security',
-		icon: Shield,
-		description: 'Password and security settings',
-		badge: 'Soon',
-	},
-	{
-		id: 'notifications',
-		label: 'Notifications',
-		icon: Bell,
-		description: 'Email and notification preferences',
-		badge: 'Soon',
-	},
-	{
-		id: 'appearance',
-		label: 'Appearance',
-		icon: Palette,
-		description: 'Theme and display settings',
-		badge: 'Soon',
 	},
 ];
 
