@@ -2,17 +2,54 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
+import { auth } from '@/auth';
 import { writeClient } from '@/sanity/lib/write-client';
 import { client as readClient } from '@/sanity/lib/client';
-import { STARTUP_BY_SLUG_QUERY } from '@/sanity/lib/queries';
+
+const ALLOWED_PATCH_FIELDS = new Set([
+	'title',
+	'description',
+	'category',
+	'pitch',
+	'slug',
+	'link',
+	'image',
+]);
+
+function isSafeExternalUrl(rawUrl: string): boolean {
+	try {
+		const parsed = new URL(rawUrl);
+		if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+			return false;
+		}
+		const host = parsed.hostname.toLowerCase();
+		if (
+			host === 'localhost' ||
+			host === '127.0.0.1' ||
+			host === '0.0.0.0' ||
+			host === '::1' ||
+			host.endsWith('.local') ||
+			host.endsWith('.internal') ||
+			/^10\./.test(host) ||
+			/^192\.168\./.test(host) ||
+			/^169\.254\./.test(host) ||
+			/^172\.(1[6-9]|2\d|3[01])\./.test(host)
+		) {
+			return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 /** Upload remote image and return uploaded object (may contain .url or ._id). */
 async function uploadImageFromUrlToSanity(
 	url: string,
 	filename = 'remote-image',
 ) {
-	if (!url) return null;
-	if (!/^https?:\/\//i.test(url)) return null;
+	if (!url || !isSafeExternalUrl(url)) return null;
 
 	const res = await fetch(url);
 	if (!res.ok) {
@@ -50,6 +87,14 @@ async function uploadImageFromUrlToSanity(
 
 export async function POST(request: NextRequest) {
 	try {
+		const session = await auth();
+		if (!session?.id) {
+			return NextResponse.json(
+				{ success: false, message: 'Unauthorized' },
+				{ status: 401 },
+			);
+		}
+
 		const body = await request.json();
 		const { slug, docId: incomingDocId, payload } = body ?? {};
 
@@ -60,23 +105,32 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		let docId = incomingDocId ?? null;
+		let targetDoc: { _id: string; authorId?: string; slug?: string } | null = null;
 
-		// resolve docId by slug if not provided
-		if (!docId) {
-			if (!slug) {
-				return NextResponse.json(
-					{ success: false, message: 'Missing slug and docId' },
-					{ status: 400 },
-				);
-			}
-			const doc = await readClient
-				.fetch(STARTUP_BY_SLUG_QUERY, { slug })
+		if (incomingDocId && typeof incomingDocId === 'string') {
+			targetDoc = await readClient
+				.withConfig({ useCdn: false })
+				.fetch(
+					`*[_type == "startup" && _id == $id][0]{ _id, "authorId": author._ref, "slug": slug.current }`,
+					{ id: incomingDocId },
+				)
 				.catch(() => null);
-			if (doc?._id) docId = doc._id;
+		} else if (slug && typeof slug === 'string') {
+			targetDoc = await readClient
+				.withConfig({ useCdn: false })
+				.fetch(
+					`*[_type == "startup" && slug.current == $slug][0]{ _id, "authorId": author._ref, "slug": slug.current }`,
+					{ slug },
+				)
+				.catch(() => null);
+		} else {
+			return NextResponse.json(
+				{ success: false, message: 'Missing slug and docId' },
+				{ status: 400 },
+			);
 		}
 
-		if (!docId) {
+		if (!targetDoc?._id) {
 			return NextResponse.json(
 				{
 					success: false,
@@ -86,9 +140,22 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		// Build base patch object from payload BUT we will avoid overwriting
-		// image/link unless the payload explicitly includes a non-empty link.
-		const patchObject: Record<string, any> = { ...payload };
+		if (targetDoc.authorId !== session.id) {
+			return NextResponse.json(
+				{ success: false, message: 'Forbidden' },
+				{ status: 403 },
+			);
+		}
+
+		const docId = targetDoc._id;
+
+		// Build base patch object from whitelisted payload fields
+		const patchObject: Record<string, any> = {};
+		for (const [k, v] of Object.entries(payload)) {
+			if (ALLOWED_PATCH_FIELDS.has(k)) {
+				patchObject[k] = v;
+			}
+		}
 
 		// If payload does NOT include link (or it's empty), remove image/link from patchObject
 		// so we don't overwrite existing/default image in the doc.
@@ -156,23 +223,15 @@ export async function POST(request: NextRequest) {
 			.set(patchObject)
 			.commit({ autoGenerateArrayKeys: true });
 
-		// Trigger sitemap revalidation after successful update
-		try {
-			const baseUrl =
-				process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-			const revalidateUrl = `${baseUrl}/api/sitemap/revalidate`;
-
-			// Make internal request to revalidate sitemap (fire and forget)
-			fetch(revalidateUrl, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-			}).catch((err) => {
-				console.warn('Failed to trigger sitemap revalidation:', err);
-			});
-		} catch (revalidateError) {
-			console.warn('Sitemap revalidation setup failed:', revalidateError);
+		// Revalidate affected paths directly
+		revalidatePath('/');
+		revalidatePath('/sitemap.xml');
+		revalidatePath('/rss.xml');
+		if (targetDoc.slug) {
+			revalidatePath(`/startups/${targetDoc.slug}`);
+		}
+		if (patchObject.slug?.current) {
+			revalidatePath(`/startups/${patchObject.slug.current}`);
 		}
 
 		return NextResponse.json({ success: true, data: patched }, { status: 200 });

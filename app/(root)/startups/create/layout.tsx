@@ -1,10 +1,10 @@
 import { Metadata } from 'next';
- // if you installed codemirror
-
+import '@toast-ui/editor/dist/toastui-editor.css';
+import '@toast-ui/editor/dist/theme/toastui-editor-dark.css';
 
 export const metadata: Metadata = {
-	title: 'Startup Hub',
-	description: 'A platform for startup enthusiasts',
+	title: 'Create Post | SpecHype',
+	description: 'Write and publish a new technical article or game spec guide.',
 };
 export default function Layout({
 	children,

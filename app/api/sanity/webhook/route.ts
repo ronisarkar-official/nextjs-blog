@@ -1,11 +1,40 @@
 // app/api/sanity/webhook/route.ts
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient } from 'next-sanity';
 import { apiVersion, dataset, projectId, token } from '@/sanity/env';
 
+function escapeHtml(text: string): string {
+	return text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
+function verifyWebhookSecret(request: NextRequest): boolean {
+	const secret = process.env.SANITY_WEBHOOK_SECRET;
+	if (!secret) {
+		return false;
+	}
+	const headerSecret =
+		request.headers.get('x-sanity-webhook-secret') ||
+		request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+		'';
+	const a = Buffer.from(headerSecret);
+	const b = Buffer.from(secret);
+	if (a.length !== b.length) return false;
+	return crypto.timingSafeEqual(a, b);
+}
+
 export async function POST(request: NextRequest) {
 	try {
+		if (!verifyWebhookSecret(request)) {
+			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+		}
+
 		const body = await request.json();
 
 		// Verify this is a Sanity webhook
@@ -38,23 +67,6 @@ export async function POST(request: NextRequest) {
 		// If it's a specific startup, revalidate its page too
 		if (body.slug?.current) {
 			revalidatePath(`/startups/${body.slug.current}`);
-		}
-
-		// Also trigger our custom sitemap revalidation endpoint
-		try {
-			const baseUrl =
-				process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-			const revalidateUrl = `${baseUrl}/api/sitemap/revalidate`;
-
-			// Make internal request to revalidate sitemap
-			await fetch(revalidateUrl, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-			});
-		} catch (revalidateError) {
-			console.warn('Failed to trigger sitemap revalidation:', revalidateError);
 		}
 
 		// If published or updated with slug, email subscribers with the post
@@ -92,29 +104,41 @@ export async function POST(request: NextRequest) {
 								`${NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/logo.png`
 							:	undefined);
 						if (RESEND_API_KEY && RESEND_FROM_EMAIL) {
-							// send sequentially (simple, small lists). For larger lists, you'd batch or use ESP lists.
-							for (const s of subscribers) {
-								await fetch('https://api.resend.com/emails', {
-									method: 'POST',
-									headers: {
-										Authorization: `Bearer ${RESEND_API_KEY}`,
-										'Content-Type': 'application/json',
-									},
-									body: JSON.stringify({
-										from: RESEND_FROM_EMAIL,
-										to: s.email,
-										subject,
-										html: `
-											<div style="font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;line-height:1.6;color:#0f172a;background:#ffffff;padding:24px">
-											  ${computedLogoUrl ? `<div style="margin-bottom:16px"><img src="${computedLogoUrl}" alt="Logo" style="height:36px;width:auto;display:block" /></div>` : ''}
-											  <h2 style="margin:0 0 12px;font-size:20px">${startup.title || 'New post'}</h2>
-											  ${startup.description ? `<p style="margin:0 0 12px;color:#334155">${startup.description}</p>` : ''}
-											  <p style="margin:16px 0"><a href="${postUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:9999px">Read the post</a></p>
-											  <p style="margin:16px 0 0;color:#64748b;font-size:12px">You are receiving this because you subscribed.</p>
-											</div>
-										`,
-									}),
-								});
+							const safeTitle = escapeHtml(startup.title || 'New post');
+							const safeDescription = startup.description
+								? escapeHtml(startup.description)
+								: '';
+							const safePostUrl = encodeURI(postUrl);
+							const emailHtml = `
+								<div style="font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;line-height:1.6;color:#0f172a;background:#ffffff;padding:24px">
+								  ${computedLogoUrl ? `<div style="margin-bottom:16px"><img src="${encodeURI(computedLogoUrl)}" alt="Logo" style="height:36px;width:auto;display:block" /></div>` : ''}
+								  <h2 style="margin:0 0 12px;font-size:20px">${safeTitle}</h2>
+								  ${safeDescription ? `<p style="margin:0 0 12px;color:#334155">${safeDescription}</p>` : ''}
+								  <p style="margin:16px 0"><a href="${safePostUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:9999px">Read the post</a></p>
+								  <p style="margin:16px 0 0;color:#64748b;font-size:12px">You are receiving this because you subscribed.</p>
+								</div>
+							`;
+
+							const BATCH_SIZE = 10;
+							for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
+								const batch = subscribers.slice(i, i + BATCH_SIZE);
+								await Promise.allSettled(
+									batch.map((s) =>
+										fetch('https://api.resend.com/emails', {
+											method: 'POST',
+											headers: {
+												Authorization: `Bearer ${RESEND_API_KEY}`,
+												'Content-Type': 'application/json',
+											},
+											body: JSON.stringify({
+												from: RESEND_FROM_EMAIL,
+												to: s.email,
+												subject,
+												html: emailHtml,
+											}),
+										}),
+									),
+								);
 							}
 						}
 					}

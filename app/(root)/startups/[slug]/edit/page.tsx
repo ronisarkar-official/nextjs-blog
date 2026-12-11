@@ -1,12 +1,13 @@
 // FILE: app/startups/[slug]/edit/page.tsx
 // Server component: decides whether to render the Edit form or show client-side toast+redirect for non-authors
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import '@toast-ui/editor/dist/toastui-editor.css';
+import '@toast-ui/editor/dist/theme/toastui-editor-dark.css';
 import EditStartupForm from '@/components/EditStartupForm';
 import ClientAccessDenied from '@/components/ClientAccessDenied';
 import { client } from '@/sanity/lib/client';
 import { STARTUP_BY_SLUG_QUERY } from '@/sanity/lib/queries';
 import { auth } from '@/auth';
-import { redirect } from 'next/navigation';
 
 type Props = { params: Promise<{ slug?: string | string[] }> };
 

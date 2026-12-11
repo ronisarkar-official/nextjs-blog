@@ -1,11 +1,10 @@
 'use server';
 
 import { auth } from '@/auth';
+import { revalidatePath } from 'next/cache';
 import { client } from '@/sanity/lib/client';
 import { STARTUPS_BY_AUTHOR_QUERY } from '@/sanity/lib/queries';
-import { addDays } from './utils';
-import { stat } from 'fs';
-import { parseServerActionResponse } from './utils';
+import { addDays, parseServerActionResponse } from './utils';
 import slugify from 'slugify';
 import { writeClient } from '@/sanity/lib/write-client';
 
@@ -74,23 +73,12 @@ export const createPitch = async (
 			console.warn('Failed to notify 50-posts milestone', e);
 		}
 
-		// Trigger sitemap revalidation after successful creation
-		try {
-			const baseUrl =
-				process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-			const revalidateUrl = `${baseUrl}/api/sitemap/revalidate`;
-
-			// Make internal request to revalidate sitemap (fire and forget)
-			fetch(revalidateUrl, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-			}).catch((err) => {
-				console.warn('Failed to trigger sitemap revalidation:', err);
-			});
-		} catch (revalidateError) {
-			console.warn('Sitemap revalidation setup failed:', revalidateError);
+		// Revalidate sitemap and feed paths directly
+		revalidatePath('/');
+		revalidatePath('/sitemap.xml');
+		revalidatePath('/rss.xml');
+		if (normalizedSlug) {
+			revalidatePath(`/startups/${normalizedSlug}`);
 		}
 
 		return parseServerActionResponse({

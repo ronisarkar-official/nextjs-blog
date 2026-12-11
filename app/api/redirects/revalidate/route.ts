@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { auth } from '@/auth';
 
 /**
  * Force revalidation of redirects
@@ -8,7 +9,12 @@ import { revalidatePath } from 'next/cache';
  */
 export async function POST() {
 	try {
-		// Revalidate the entire site to pick up new redirects
+		const session = await auth();
+		if (!session?.id) {
+			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+		}
+
+		revalidateTag('redirects', 'max');
 		revalidatePath('/', 'layout');
 
 		return NextResponse.json({

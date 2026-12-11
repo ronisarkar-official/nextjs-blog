@@ -1,6 +1,6 @@
 // app/(root)/user/[id]/analytics/page.tsx
 import React from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { client } from '@/sanity/lib/client';
 import {
 	AUTHOR_BY_ID_QUERY,
@@ -59,11 +59,9 @@ async function getPerPostCommentCounts(
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
 
-	// ensure session resolves but don't block if unauthenticated
-	try {
-		await auth();
-	} catch {
-		// ignore
+	const session = await auth();
+	if (!session?.id || session.id !== id) {
+		redirect('/');
 	}
 
 	const [user, startups] = (await Promise.all([

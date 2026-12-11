@@ -6,9 +6,25 @@ import { client } from '@/sanity/lib/client';
 import {
 	STARTUP_ID_BY_SLUG,
 	COMMENTS_BY_STARTUP_QUERY,
-	STARTUP_BY_SLUG_QUERY,
 } from '@/sanity/lib/queries';
-import { addDays } from '@/lib/utils';
+
+const guestCommentWindow = new Map<string, { count: number; resetAt: number }>();
+const GUEST_RATE_LIMIT_MAX = 5;
+const GUEST_RATE_LIMIT_WINDOW_MS = 60_000;
+
+function isGuestRateLimited(ip: string): boolean {
+	const now = Date.now();
+	const entry = guestCommentWindow.get(ip);
+	if (!entry || now > entry.resetAt) {
+		guestCommentWindow.set(ip, { count: 1, resetAt: now + GUEST_RATE_LIMIT_WINDOW_MS });
+		return false;
+	}
+	if (entry.count >= GUEST_RATE_LIMIT_MAX) {
+		return true;
+	}
+	entry.count += 1;
+	return false;
+}
 
 export async function GET(
 	request: NextRequest,
@@ -45,6 +61,19 @@ export async function POST(
 ) {
 	try {
 		const session = await auth();
+
+		if (!session?.id) {
+			const clientIp =
+				request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+				request.headers.get('x-real-ip') ||
+				'unknown';
+			if (isGuestRateLimited(clientIp)) {
+				return NextResponse.json(
+					{ error: 'Too many comments. Please try again in a minute.' },
+					{ status: 429 },
+				);
+			}
+		}
 
 		const { slug } = await params;
 		const body = await request.json();
@@ -98,8 +127,18 @@ export async function POST(
 			commentData.guestName = guestName.trim().slice(0, 50);
 		}
 
-		// Add parent comment reference if replying to a comment
-		if (parentCommentId) {
+		// Add parent comment reference if replying to a comment (verify it belongs to this startup)
+		if (parentCommentId && typeof parentCommentId === 'string') {
+			const parentExists = await client.fetch(
+				`*[_type == "comment" && _id == $parentId && startup._ref == $startupId][0]._id`,
+				{ parentId: parentCommentId, startupId },
+			);
+			if (!parentExists) {
+				return NextResponse.json(
+					{ error: 'Parent comment not found for this post' },
+					{ status: 400 },
+				);
+			}
 			commentData.parentComment = {
 				_type: 'reference',
 				_ref: parentCommentId,

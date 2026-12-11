@@ -8,7 +8,11 @@ import { client } from '@/sanity/lib/client';
 import { writeClient } from '@/sanity/lib/write-client';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-	providers: [GitHub],
+	providers: [
+		GitHub({
+			issuer: 'https://github.com/login/oauth',
+		}),
+	],
 	callbacks: {
 		async signIn({ user, profile }: any) {
 			const { name, email, image } = user;
@@ -33,7 +37,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 			return true;
 		},
-		async jwt({ token, account, profile }: any) {
+		async jwt({ token, account, profile, trigger }: any) {
 			if (account && profile) {
 				const user = await client
 					.withConfig({ useCdn: false })
@@ -41,35 +45,36 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 						id: profile?.id,
 					});
 
-				token.id = user?._id;
+				if (user) {
+					token.id = user._id;
+					token.name = user.name;
+					token.email = user.email;
+					token.picture = user.image;
+				}
+			} else if (trigger === 'update' && token.id) {
+				const user = await client
+					.withConfig({ useCdn: false })
+					.fetch(AUTHOR_BY_ID_QUERY, {
+						id: token.id,
+					});
+				if (user) {
+					token.name = user.name;
+					token.email = user.email;
+					token.picture = user.image;
+				}
 			}
 
 			return token;
 		},
 		async session({ session, token }: any) {
 			Object.assign(session, { id: token.id });
-
-			// Fetch fresh user data from Sanity to ensure profile updates are reflected
-			if (token.id) {
-				try {
-					const user = await client
-						.withConfig({ useCdn: false })
-						.fetch(AUTHOR_BY_ID_QUERY, {
-							id: token.id,
-						});
-
-					if (user) {
-						// Update session with fresh user data
-						session.user = {
-							...session.user,
-							name: user.name,
-							email: user.email,
-							image: user.image,
-						};
-					}
-				} catch (error) {
-					console.error('Failed to fetch fresh user data for session:', error);
-				}
+			if (token.id && session.user) {
+				session.user = {
+					...session.user,
+					name: (token.name as string) ?? session.user.name,
+					email: (token.email as string) ?? session.user.email,
+					image: (token.picture as string) ?? session.user.image,
+				};
 			}
 
 			return session;

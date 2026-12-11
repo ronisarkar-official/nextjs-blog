@@ -2,45 +2,30 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { client } from '@/sanity/lib/client';
 
-// Cache for redirects to avoid fetching on every request
-let redirectsCache: Array<{
-	source: string;
-	destination: string;
-	permanent: boolean;
-	active: boolean;
-}> | null = null;
-let lastFetchTime = 0;
-const CACHE_DURATION = 60000; // 1 minute in milliseconds
-
-async function getRedirects() {
-	const now = Date.now();
-
-	// Return cached redirects if still valid
-	if (redirectsCache && now - lastFetchTime < CACHE_DURATION) {
-		return redirectsCache;
-	}
-
+async function getRedirects(): Promise<
+	Array<{
+		source: string;
+		destination: string;
+		permanent: boolean;
+		active: boolean;
+	}>
+> {
 	try {
-		// Fetch all active redirects from Sanity
-		const redirects = await client
-			.withConfig({ useCdn: false })
-			.fetch(
-				`*[_type == "redirect" && active == true] {
-					source,
-					destination,
-					permanent,
-					active
-				}`,
-			);
+		const redirects = await client.withConfig({ useCdn: false }).fetch(
+			`*[_type == "redirect" && active == true] {
+				source,
+				destination,
+				permanent,
+				active
+			}`,
+			{},
+			{ next: { revalidate: 30, tags: ['redirects'] } },
+		);
 
-		redirectsCache = redirects || [];
-		lastFetchTime = now;
-
-		return redirectsCache;
+		return redirects || [];
 	} catch (error) {
 		console.error('Error fetching redirects:', error);
-		// Return cached data even if stale, or empty array
-		return redirectsCache || [];
+		return [];
 	}
 }
 

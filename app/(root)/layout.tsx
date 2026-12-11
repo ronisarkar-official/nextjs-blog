@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 import Footer from '@/components/footer';
-import { Twitter, Github } from 'lucide-react';
+import { Twitter, Github } from '@/components/SocialIcons';
 
 const sitename = process.env.NEXT_PUBLIC_SITE_NAME ?? 'Spechype';
 const sitetag =

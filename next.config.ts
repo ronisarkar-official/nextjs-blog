@@ -18,15 +18,18 @@ const withPWA = nextPwa({
 
 const nextConfig: NextConfig = {
 	// reactCompiler: true,
-	typescript: {
-		ignoreBuildErrors: true,
+	webpack(config) {
+		config.module.parser = {
+			...config.module.parser,
+			javascript: {
+				...config.module.parser?.javascript,
+				exportsPresence: 'warn',
+			},
+		};
+		return config;
 	},
 	images: {
-		dangerouslyAllowSVG: true,
-		qualities: [25, 50,60, 75],
-		// NOTE: unoptimized: true disables Next's image optimization (and hostname checks).
-		// Keep it if you want to bypass hostname issues in dev/prod. Remove if you want Next optimizations.
-		unoptimized: true,
+		qualities: [25, 50, 60, 75],
 		remotePatterns: [
 			{
 				protocol: 'https',
@@ -40,7 +43,18 @@ const nextConfig: NextConfig = {
 				port: '',
 				pathname: '/**',
 			},
-			// add other hosts you actually need...
+			{
+				protocol: 'https',
+				hostname: 'avatars.githubusercontent.com',
+				port: '',
+				pathname: '/**',
+			},
+			{
+				protocol: 'https',
+				hostname: 'cdn.sanity.io',
+				port: '',
+				pathname: '/**',
+			},
 		],
 	},
 	// add redirects here instead of a separate CommonJS export

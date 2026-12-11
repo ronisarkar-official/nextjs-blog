@@ -9,6 +9,7 @@
 import React from 'react';
 import createDOMPurify from 'dompurify';
 import { JSDOM } from 'jsdom';
+import ArticleCopyHandler from './ArticleCopyHandler';
 
 const BASE_PROSE =
 	'mx-auto max-w-4xl font-work-sans text-gray-800 dark:text-gray-100 prose prose-neutral dark:prose-invert lg:prose-lg ' +
@@ -29,17 +30,16 @@ const BASE_PROSE =
 function serverProcessHtml(html: string, sanitize = true) {
 	if (!html) return '';
 
-	// Setup JSDOM + DOMPurify (server-side)
-	const window = new JSDOM('').window as unknown as Window & typeof globalThis;
-	const DOMPurify = createDOMPurify(window as any);
+	// Setup single JSDOM instance for both optional DOMPurify and DOM transforms
+	const jsdom = new JSDOM(html);
+	const window = jsdom.window as unknown as Window & typeof globalThis;
 
-	// Basic sanitize first (allow images to keep loading attr)
-	let clean =
-		sanitize ? DOMPurify.sanitize(html, { ADD_ATTR: ['loading'] }) : html;
-
-	// Use JSDOM to parse and do light transformations server-side so client doesn't
-	// need to mutate DOM heavily.
-	const doc = new JSDOM(clean).window.document;
+	let doc = jsdom.window.document;
+	if (sanitize) {
+		const DOMPurify = createDOMPurify(window as any);
+		const clean = DOMPurify.sanitize(html, { ADD_ATTR: ['loading'] });
+		doc = new JSDOM(clean).window.document;
+	}
 
 	// Responsive iframes: wrap in aspect-ratio container
 	doc.querySelectorAll('iframe').forEach((iframe) => {
@@ -269,11 +269,8 @@ export default function ArticleRenderer({
 		default: BASE_PROSE,
 		clean: 'mx-auto max-w-3xl text-gray-800 dark:text-gray-100 leading-7',
 	};
-	const containerId = `article-${Math.random().toString(36).slice(2, 9)}`;
-
-	// Tiny inline script to wire up copy buttons. Kept minimal to avoid extra client bundle.
-	// It uses event delegation and navigator.clipboard.
-	const inlineScript = `(()=>{try{const c=document.getElementById("${containerId}");if(!c)return;const btns=c.querySelectorAll('button[data-copy-target]');btns.forEach(b=>{if(b.__wired)return;const target=b.getAttribute('data-copy-target');const codeEl=c.querySelector(target);b.addEventListener('click',async()=>{try{if(codeEl)await navigator.clipboard.writeText(codeEl.innerText);b.innerText='Copied';setTimeout(()=>b.innerText='Copy',1500);}catch(e){b.innerText='Error';setTimeout(()=>b.innerText='Copy',1500);} });b.__wired=true;});}catch(e){console.error(e);}})();`;
+	const rawId = React.useId();
+	const containerId = `article-${rawId.replace(/:/g, '')}`;
 
 	return (
 		<>
@@ -282,8 +279,7 @@ export default function ArticleRenderer({
 				className={`${variantClasses[variant] ?? BASE_PROSE} ${dropcapClass}`}
 				dangerouslySetInnerHTML={{ __html: processedHtml }}
 			/>
-			{/* Inline script: tiny, unavoidable client behavior for "Copy" buttons. */}
-			<script dangerouslySetInnerHTML={{ __html: inlineScript }} />
+			<ArticleCopyHandler containerId={containerId} />
 		</>
 	);
 }

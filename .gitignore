@@ -42,3 +42,11 @@ next-env.d.ts
 
 # Sentry Config File
 .env.sentry-build-plugin
+
+# graphify (local caches, machine paths, and generated HTML)
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/.needs_update
+graphify-out/cost.json
+graphify-out/manifest.json
+graphify-out/graph.html

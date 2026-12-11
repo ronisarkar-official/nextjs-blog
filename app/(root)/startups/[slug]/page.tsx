@@ -30,12 +30,11 @@ import {
 } from '@/components/ui/breadcrumb';
 import ShareButton from '@/components/ShareButton';
 import {
-	Facebook,
 	Mail,
-	Twitter,
 	ChevronLeft,
 	ChevronRight,
 } from 'lucide-react';
+import { Facebook, Twitter } from '@/components/SocialIcons';
 import ArticleRenderer from '@/components/ArticleRender';
 import { CommentSection } from '@/components/CommentSection';
 import { auth } from '@/auth';
@@ -51,40 +50,6 @@ export async function generateStaticParams() {
 		`*[_type == "startup"][0...50]{ "slug": slug.current }`,
 	);
 	return posts.map((post: any) => ({ slug: post.slug }));
-}
-
-// Generate metadata for SEO
-export async function generateMetadata({
-	params,
-}: {
-	params: Promise<{ slug: string }>;
-}) {
-	const { slug } = await params;
-	const post = await client.fetch(STARTUP_BY_SLUG_QUERY, { slug });
-
-	if (!post) return { title: 'Not Found' };
-
-	const siteBase = process.env.NEXT_PUBLIC_SITE_URL || '';
-	const postUrl = `${siteBase}/startups/${post.slug?.current}`;
-
-	return {
-		title: post.title,
-		description: post.description || post.title,
-		openGraph: {
-			title: post.title,
-			description: post.description,
-			url: postUrl,
-			images: [{ url: post.image || '/images/cover-placeholder.jpg' }],
-			type: 'article',
-			publishedTime: post._createdAt,
-		},
-		twitter: {
-			card: 'summary_large_image',
-			title: post.title,
-			description: post.description,
-			images: [post.image || '/images/cover-placeholder.jpg'],
-		},
-	};
 }
 
 type StartupPost = any;

@@ -1,14 +1,17 @@
 // app/api/sitemap/revalidate/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
+import { auth } from '@/auth';
 
 export async function POST(request: NextRequest) {
 	try {
-		// Verify the request is authorized (optional but recommended)
+		const session = await auth();
 		const authHeader = request.headers.get('authorization');
 		const expectedToken = process.env.SITEMAP_REVALIDATE_TOKEN;
+		const hasValidToken =
+			Boolean(expectedToken) && authHeader === `Bearer ${expectedToken}`;
 
-		if (expectedToken && authHeader !== `Bearer ${expectedToken}`) {
+		if (!session?.id && !hasValidToken) {
 			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 		}
 

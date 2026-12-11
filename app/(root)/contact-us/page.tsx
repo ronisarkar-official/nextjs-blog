@@ -1,14 +1,14 @@
 // File: app/(root)/contact-us/page.tsx
 import React from 'react';
 import Link from 'next/link';
+import { Mail } from 'lucide-react';
 import {
 	Twitter,
 	Linkedin,
 	Instagram,
 	Youtube,
 	Github,
-	Mail,
-} from 'lucide-react';
+} from '@/components/SocialIcons';
 
 const sitename = process.env.NEXT_PUBLIC_SITE_NAME ?? 'SpecHype';
 

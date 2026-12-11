@@ -1,8 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import ImageKit from 'imagekit';
+import { auth } from '@/auth';
+
+const ALLOWED_IMAGE_TYPES = new Set([
+	'image/jpeg',
+	'image/png',
+	'image/webp',
+	'image/gif',
+	'image/avif',
+]);
 
 export async function POST(request: NextRequest) {
 	try {
+		const session = await auth();
+		if (!session?.id) {
+			return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+		}
+
 		const formData = await request.formData();
 		const file = formData.get('file') as File;
 		const fileName = formData.get('fileName') as string;
@@ -12,10 +26,10 @@ export async function POST(request: NextRequest) {
 			return NextResponse.json({ error: 'No file provided' }, { status: 400 });
 		}
 
-		// Validate file type
-		if (!file.type.startsWith('image/')) {
+		// Validate file type against safe raster image allowlist (blocks SVG XSS)
+		if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
 			return NextResponse.json(
-				{ error: 'File must be an image' },
+				{ error: 'Unsupported image format. Allowed: JPEG, PNG, WebP, GIF, AVIF' },
 				{ status: 400 },
 			);
 		}

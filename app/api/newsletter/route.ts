@@ -54,11 +54,17 @@ export async function POST(request: Request) {
 			(NEXT_PUBLIC_APP_URL ?
 				`${NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/logo.png`
 			:	undefined);
+		const safeEmail = email
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
 		const html = `
 				<div style="font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;line-height:1.6;color:#0f172a;background:#ffffff;padding:24px">
-				  ${computedLogoUrl ? `<div style="margin-bottom:16px"><img src="${computedLogoUrl}" alt="Logo" style="height:36px;width:auto;display:block" /></div>` : ''}
+				  ${computedLogoUrl ? `<div style="margin-bottom:16px"><img src="${encodeURI(computedLogoUrl)}" alt="Logo" style="height:36px;width:auto;display:block" /></div>` : ''}
 				  <h2 style="margin:0 0 12px;font-size:20px">Welcome!</h2>
-				  <p style="margin:0 0 12px">You've subscribed with <strong>${email}</strong>.</p>
+				  <p style="margin:0 0 12px">You've subscribed with <strong>${safeEmail}</strong>.</p>
 				  <p style="margin:0 0 12px">We'll send you occasional updates. You can unsubscribe anytime.</p>
 				</div>
 			`;
